@@ -287,4 +287,94 @@ The `*zap.EventRegister` object triggers all events within the same GoRoutine as
 	})
 ```
 
+### Notification Channel
+
+Zaptools-go includes a server-side notification layer compatible with the Python and Dart notification clients (protocol `__zap_notification`). There is no Go notification client in this repository.
+
+`zaptools.NewNotificationChannel()` creates a notification hub that manages connections, dynamic channel subscriptions and broadcasts. Connections automatically receive `*all*` (`*all*`, empty or whitespace channels normalize to `*all*`) notifications. Custom channels are created when a client subscribes with the `__zap_subscribe` event and removed when the last subscriber leaves with `__zap_unsubscribe`.
+
+Use `zaptools.NewNotificationConnector` (or the `zap.NotificationConnector` struct directly) to attach a WebSocket connection to a channel. `Start()` blocks like `ZapConnector.Start()`. The optional `Register` receives normal application events and the `connected` / `disconnected` / `error` hooks; reserved subscription events are never forwarded to it. The connection receives a `status: connected` notification on start, and a `status: error` notification when a handler panics.
+
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"github.com/NathanDraco22/zaptools-go"
+	"github.com/NathanDraco22/zaptools-go/zap"
+	"github.com/gorilla/websocket"
+)
+
+func main() {
+	channel := zaptools.NewNotificationChannel()
+	register := zaptools.NewRegister() // optional application event handlers
+
+	// A client sends "chat" after subscribing to "chat_reply".
+	register.OnEvent("chat", func(ctx *zap.EventContext) {
+		// Broadcast a notification to every connection subscribed to chat_reply.
+		delivered := channel.Notify(
+			"chat_reply",
+			map[string]interface{}{"echo": ctx.EventData.Payload},
+			ctx.EventData.Headers, // notification headers, {} when omitted
+		)
+		log.Printf("chat_reply delivered to %d connection(s)", delivered)
+	})
+
+	upgrader := websocket.Upgrader{
+		CheckOrigin: func(r *http.Request) bool { return true },
+	}
+
+	http.HandleFunc("/notifications", func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			log.Println(err)
+			return
+		}
+
+		connector := zaptools.NewNotificationConnector(zaptools.NotificationConnectorOptions{
+			Channel:      channel,
+			Register:     register,
+			StdConn:      conn,
+			ConnectionId: r.URL.Query().Get("id"), // generated when empty
+			BufferSize:   16,
+		})
+		connector.Start()
+	})
+
+	log.Fatal(http.ListenAndServe(":8080", nil))
+}
+```
+
+The wire envelope for notifications is:
+
+```json
+{
+  "eventName": "__zap_notification",
+  "payload": {
+    "type": "message",
+    "status": null,
+    "channel": "chat_reply",
+    "payload": { "echo": { "text": "hello" } },
+    "headers": {}
+  },
+  "headers": {}
+}
+```
+
+- `channel.Notify(channel, payload, headers)` returns the number of successful deliveries. Unknown channels return `0`; per-connection send errors are logged and isolated.
+- Server-sent status notifications use `"type": "status"` with `"status"` set to `"connected"` or `"error"`; the server does not send `"disconnected"` status (the client library synthesizes it when the socket closes).
+- `Subscribe` / `Unsubscribe` are also available on `*zap.NotificationChannel` for server-side subscription management.
+- Python and Dart notification clients can connect to `/notifications` and use the same `__zap_subscribe` / `__zap_unsubscribe` protocol. See [`example/notifications/main.go`](example/notifications/main.go).
+
+Run the test suite and checks:
+
+```bash
+go test -race ./...
+go vet ./...
+gofmt -l .
+go build ./...
+```
+
 ## Contributions are wellcome

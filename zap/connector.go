@@ -1,11 +1,10 @@
 package zap
 
-
 type ZapConnector struct {
-	Register *EventRegister
-	StdConn StdConn
+	Register     *EventRegister
+	StdConn      StdConn
 	ConnectionId string
-	BufferSize int
+	BufferSize   int
 }
 
 func (t *ZapConnector) Start() {
@@ -23,7 +22,7 @@ func (t *ZapConnector) Start() {
 			done: make(chan struct{}),
 		},
 		EventCaller: eventCaller,
-		StdConn: t.StdConn,
+		StdConn:     t.StdConn,
 	}
 	eventProcessor.startEventStream(t.BufferSize)
 }

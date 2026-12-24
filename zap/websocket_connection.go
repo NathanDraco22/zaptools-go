@@ -17,6 +17,7 @@ type WebSocketConnection struct {
 	writeChannel chan<- *EventData
 	done         chan struct{}
 	closeOnce    sync.Once
+	closeErr     error
 	isConnected  bool
 	mu           sync.RWMutex
 }
@@ -24,6 +25,9 @@ type WebSocketConnection struct {
 func (t *WebSocketConnection) SendEvent(eventData *EventData) error {
 	if !t.GetIsConnected() {
 		return errors.New("client is not connected")
+	}
+	if t.writeChannel == nil {
+		return errors.New("connection is not initialized")
 	}
 	select {
 	case <-t.done:
@@ -36,9 +40,14 @@ func (t *WebSocketConnection) SendEvent(eventData *EventData) error {
 func (t *WebSocketConnection) Close() error {
 	t.setConnected(false)
 	t.closeOnce.Do(func() {
-		close(t.done)
+		if t.done != nil {
+			close(t.done)
+		}
+		if t.conn != nil {
+			t.closeErr = t.conn.Close()
+		}
 	})
-	return t.conn.Close()
+	return t.closeErr
 }
 
 func (t *WebSocketConnection) GetIsConnected() bool {

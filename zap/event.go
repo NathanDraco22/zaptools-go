@@ -36,17 +36,20 @@ type EventBook struct {
 func (t *EventBook) SaveEvent(event Event) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.events == nil {
+		t.events = make(map[string]Event)
+	}
 	t.events[event.Name] = event
 }
 
 func (t *EventBook) GetEvent(name string) (Event, error) {
 	t.mu.RLock()
-	res := t.events[name]
+	res, ok := t.events[name]
 	t.mu.RUnlock()
-	if res.callback == nil {
+	if !ok || res.callback == nil {
 		return Event{}, fmt.Errorf("event %s not found", name)
 	}
-	return t.events[name], nil
+	return res, nil
 }
 
 //-----------------------------------

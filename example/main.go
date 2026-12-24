@@ -12,9 +12,7 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-
 var register = zaptools.NewRegister()
-
 
 func registEvents() {
 
@@ -22,10 +20,10 @@ func registEvents() {
 	register.OnEvent("connected", func(ctx *zap.EventContext) {
 		fmt.Println("new connection")
 		time.Sleep(5 * time.Second)
-		fmt.Println("send event pre" )
+		fmt.Println("send event pre")
 		err := ctx.Connection.SendEvent(&zap.EventData{
-			EventName: "hello", 
-			Payload: "Hello from ON CONNECTED",
+			EventName: "hello",
+			Payload:   "Hello from ON CONNECTED",
 		})
 		if err != nil {
 			log.Println("After send event in CONNECTED")
@@ -49,14 +47,12 @@ func registEvents() {
 
 		// Send "hello" event
 		eventData := zap.EventData{
-			EventName: "hello", 
-			Payload: "Hello from server", 
+			EventName: "hello",
+			Payload:   "Hello from server",
 		}
 		ctx.Connection.SendEvent(&eventData)
 	})
 }
-
-
 
 func main() {
 
@@ -64,7 +60,7 @@ func main() {
 
 	// Register events
 	registEvents()
-	
+
 	router.GET("/ws", func(c echo.Context) error {
 
 		// Create upgrader
@@ -77,14 +73,14 @@ func main() {
 			log.Println(err)
 			return err
 		}
-		
+
 		// Create connector with WebSocket connection
 		options := zaptools.ConnectorOptions{
 			Register: register,
-			StdConn: conn,
+			StdConn:  conn,
 		}
 		zapConnector := zaptools.NewConnector(options)
-		
+
 		// Start connector
 		zapConnector.Start()
 

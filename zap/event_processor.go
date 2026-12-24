@@ -75,12 +75,13 @@ func (t *EventProcessor) startEventStream(bufferSize int) {
 			case eventData := <-eventDataChannel:
 				mesageData, err := json.Marshal(eventData)
 				if err != nil {
+					t.Connection.Close()
 					t.NotifySendError(eventData, t.Connection.Id, err)
 					return
 				}
 				err = t.StdConn.WriteMessage(1, mesageData)
 				if err != nil {
-					t.Connection.setConnected(false)
+					t.Connection.Close()
 					t.NotifySendError(eventData, t.Connection.Id, err)
 					return
 				}
@@ -88,16 +89,14 @@ func (t *EventProcessor) startEventStream(bufferSize int) {
 		}
 	}(writeChannel)
 
-	defer func() {
-		t.EventCaller.Stop()
-	}()
+	defer t.EventCaller.Stop()
+	defer t.Connection.Close()
 
 	<-readyChannel
 
 	for {
 		_, data, err := t.StdConn.ReadMessage()
 		if err != nil {
-			t.Connection.Close()
 			return
 		}
 		var eventData EventData
